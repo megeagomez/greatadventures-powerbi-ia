@@ -18,6 +18,7 @@ Material de la jornada del Cefire *«El ingeniero de datos en la era de la IA»*
 | `.github/workflows/desplegar.yml` | La misma pipeline con GitHub Actions (alternativa). |
 | `scripts/ado.py` | (Solo Azure DevOps) lee work items, comenta, cambia estado y crea pull requests. |
 | `workitems/retraso-medio-cobro.md` | El requisito del ejercicio. |
+| `presentacion/` | Diapositivas de la charla del Cefire: versión HTML (abrir en el navegador) y PowerPoint. |
 
 ## 0. Requisitos
 - **Power BI Desktop** (última versión) con *Proyectos de Power BI (PBIP)* y *formato de definición de modelo semántico TMDL* activados en Opciones → Características en vista previa.
