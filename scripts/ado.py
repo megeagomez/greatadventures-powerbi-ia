@@ -9,9 +9,11 @@ Uso:
   python scripts/ado.py create "Título" workitems/fichero.md [--type "User Story"]
   python scripts/ado.py pr develop main "Título" "Descripción" --work-item 12
 """
-import base64, json, os, re, sys, urllib.request, urllib.error
+import base64, json, os, re, sys, urllib.parse, urllib.request, urllib.error
 ORG, PROJ, REPO = (os.environ.get(k) or sys.exit(f"Falta la variable de entorno {k}") for k in ("ADO_ORG", "ADO_PROJECT", "ADO_REPO"))
 BASE = f"https://dev.azure.com/{ORG}/{PROJ}/_apis"
+
+sys.stdout.reconfigure(encoding="utf-8")
 
 def call(method, url, body=None, ctype="application/json"):
     pat = os.environ.get("ADO_PAT") or sys.exit("Falta la variable de entorno ADO_PAT")
@@ -50,7 +52,7 @@ def main(a):
         ops = [{"op": "add", "path": "/fields/System.Title", "value": a[1]},
                {"op": "add", "path": "/fields/System.Description", "value": desc.replace("\n", "<br>")}]
         if crit: ops.append({"op": "add", "path": "/fields/Microsoft.VSTS.Common.AcceptanceCriteria", "value": crit.replace("\n", "<br>")})
-        r = call("POST", f"{BASE}/wit/workitems/${typ}?api-version=7.1", ops, "application/json-patch+json"); print("creado #", r["id"])
+        r = call("POST", f"{BASE}/wit/workitems/${urllib.parse.quote(typ)}?api-version=7.1", ops, "application/json-patch+json"); print("creado #", r["id"])
     elif c == "pr":
         src, dst, title, desc = a[1:5]
         body = {"sourceRefName": f"refs/heads/{src}", "targetRefName": f"refs/heads/{dst}", "title": title, "description": desc}
