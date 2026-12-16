@@ -1,0 +1,64 @@
+# Alternativa a Azure Pipelines: despliega el PBIP con GitHub Actions.
+#   push a develop -> entorno dev (pruebas)      push a main -> entorno prod (con aprobación)
+# Configuración (Settings > Environments y Secrets and variables):
+#   Environments: dev y prod (en prod, añade "Required reviewers").
+#   Variables (repositorio): TENANT_ID, CLIENT_ID, WORKSPACE_DEV, WORKSPACE_PROD
+#   Secreto (repositorio o por entorno): FABRIC_CLIENT_SECRET
+# Mientras no exista la variable TENANT_ID, el despliegue se omite.
+name: Desplegar Power BI
+
+on:
+  push:
+    branches: [develop, main]
+    paths: ['powerbi/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Validar estructura y JSON
+        run: |
+          set -e
+          test -f powerbi/GreatAdventuresVentas.pbip
+          test -f powerbi/GreatAdventuresVentas.SemanticModel/definition/model.tmdl
+          test -f powerbi/GreatAdventuresVentas.Report/definition/pages/pages.json
+          find powerbi -name '*.json' -print0 | xargs -0 -n1 python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))"
+      - name: Tests (si existen)
+        run: if [ -d tests ]; then python -m unittest discover -s tests; fi
+
+  desplegar:
+    needs: validar
+    if: ${{ vars.TENANT_ID != '' }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'prod' || 'dev' }}
+    concurrency: desplegar-${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install --quiet fabric-cicd azure-identity
+      - name: Desplegar en ${{ github.ref == 'refs/heads/main' && 'PROD' || 'DEV' }}
+        env:
+          TENANT_ID: ${{ vars.TENANT_ID }}
+          CLIENT_ID: ${{ vars.CLIENT_ID }}
+          FABRIC_CLIENT_SECRET: ${{ secrets.FABRIC_CLIENT_SECRET }}
+          WORKSPACE_ID: ${{ github.ref == 'refs/heads/main' && vars.WORKSPACE_PROD || vars.WORKSPACE_DEV }}
+          ENTORNO: ${{ github.ref == 'refs/heads/main' && 'PROD' || 'DEV' }}
+        run: |
+          python - <<'PY'
+          import os
+          from azure.identity import ClientSecretCredential
+          from fabric_cicd import FabricWorkspace, publish_all_items
+          cred = ClientSecretCredential(os.environ["TENANT_ID"], os.environ["CLIENT_ID"], os.environ["FABRIC_CLIENT_SECRET"])
+          ws = FabricWorkspace(workspace_id=os.environ["WORKSPACE_ID"], environment=os.environ["ENTORNO"],
+                               repository_directory="powerbi", item_type_in_scope=["SemanticModel", "Report"],
+                               token_credential=cred)
+          publish_all_items(ws)
+          PY
