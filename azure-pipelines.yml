@@ -1,0 +1,56 @@
+# Despliega el PBIP GreatAdventuresVentas en Power BI/Fabric con un service principal.
+# develop -> validar -> DEV (pruebas).  main (vía pull request) -> validar -> PROD (con aprobación manual).
+# El secreto NO está en este fichero: variable secreta FABRIC_CLIENT_SECRET (ver README-devops.md).
+trigger:
+  branches: { include: [main, develop] }
+  paths:    { include: [powerbi/*] }
+
+pool: { vmImage: ubuntu-latest }
+
+variables:
+  tenantId: 'TU-TENANT-ID'
+  clientId: 'TU-APP-ID'
+  workspaceDev: 'ID-WORKSPACE-DEV'
+  workspaceProd: 'ID-WORKSPACE-PROD'
+
+stages:
+- stage: Validar
+  jobs:
+  - job: validar
+    steps:
+    - script: |
+        set -e
+        test -f powerbi/GreatAdventuresVentas.pbip
+        test -f powerbi/GreatAdventuresVentas.SemanticModel/definition/model.tmdl
+        test -f powerbi/GreatAdventuresVentas.Report/definition/pages/pages.json
+        find powerbi -name '*.json' -print0 | xargs -0 -n1 python3 -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))"
+        # TODO: test del caso (39 días) cuando exista
+      displayName: Validar estructura y JSON
+
+- stage: DEV
+  dependsOn: Validar
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+  jobs:
+  - deployment: desplegar_dev
+    environment: dev
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - template: deploy-steps.yml
+            parameters: { workspaceId: '$(workspaceDev)', entorno: 'DEV' }
+
+- stage: PROD
+  dependsOn: Validar
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  jobs:
+  - deployment: desplegar_prod
+    environment: prod        # añade aprobadores a este environment en Azure DevOps
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - template: deploy-steps.yml
+            parameters: { workspaceId: '$(workspaceProd)', entorno: 'PROD' }

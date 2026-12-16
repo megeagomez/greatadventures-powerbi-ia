@@ -1,0 +1,27 @@
+parameters:
+- name: workspaceId
+  type: string
+- name: entorno
+  type: string
+
+steps:
+- script: python3 -m pip install --quiet fabric-cicd azure-identity
+  displayName: Instalar fabric-cicd
+- script: |
+    python3 - <<'PY'
+    import os
+    from azure.identity import ClientSecretCredential
+    from fabric_cicd import FabricWorkspace, publish_all_items
+    cred = ClientSecretCredential(os.environ["TENANT_ID"], os.environ["CLIENT_ID"], os.environ["FABRIC_CLIENT_SECRET"])
+    ws = FabricWorkspace(workspace_id=os.environ["WORKSPACE_ID"], environment=os.environ["ENTORNO"],
+                         repository_directory="powerbi",
+                         item_type_in_scope=["SemanticModel", "Report"], token_credential=cred)
+    publish_all_items(ws)
+    PY
+  displayName: Desplegar en ${{ parameters.entorno }}
+  env:
+    TENANT_ID: $(tenantId)
+    CLIENT_ID: $(clientId)
+    FABRIC_CLIENT_SECRET: $(FABRIC_CLIENT_SECRET)   # los secretos hay que pasarlos explícitamente
+    WORKSPACE_ID: ${{ parameters.workspaceId }}
+    ENTORNO: ${{ parameters.entorno }}
